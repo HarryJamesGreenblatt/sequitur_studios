@@ -11,9 +11,15 @@ while MoviePy lives only here on the data plane and is imported lazily.
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from contextlib import ExitStack
+from itertools import accumulate
+from math import inf, nextafter
+from tempfile import TemporaryDirectory
 import time
 from pathlib import Path
 
+from .animatic import Animatic
 from .config import OUTPUT_DIR
 from .edit import Sequence, Transition
 from .render import Medium, RenderResult
@@ -70,6 +76,55 @@ class Cutter:
         path.parent.mkdir(parents=True, exist_ok=True)
         film.write_videofile(str(path), fps=fps)
         return RenderResult(film, path)
+
+    def render_animatic(self, plan: Animatic, *, out_path: Path) -> RenderResult:
+        """Hold each panel for its authored frame count and mix timed scratch cues."""
+        import numpy as np
+        from moviepy import AudioFileClip, CompositeAudioClip, VideoClip
+        from PIL import Image, ImageOps
+
+        destination = out_path.resolve()
+        sources = {panel.image for panel in plan.panels} | {cue.source for cue in plan.cues}
+        if destination.suffix.lower() != ".mp4" or destination in sources:
+            raise ValueError("Animatic output must be an MP4 distinct from its source media.")
+        ends = list(accumulate(panel.frames for panel in plan.panels))
+        images = {}
+        for panel in plan.panels:
+            if panel.image not in images:
+                with Image.open(panel.image) as image:
+                    resized = ImageOps.contain(ImageOps.exif_transpose(image).convert("RGB"), plan.size)
+                    canvas = Image.new("RGB", plan.size)
+                    canvas.paste(resized, ((canvas.width - resized.width) // 2, (canvas.height - resized.height) // 2))
+                    images[panel.image] = np.array(canvas)
+
+        def frame_at(seconds):
+            index = min(round(seconds * plan.fps), plan.total_frames - 1)
+            return images[plan.panels[bisect_right(ends, index)].image]
+
+        seconds = plan.total_frames / plan.fps
+        # MoviePy floors duration * fps when iterating the encoded frames.
+        duration = nextafter(seconds, inf) if int(seconds * plan.fps) < plan.total_frames else seconds
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with ExitStack() as stack:
+            scratch = Path(stack.enter_context(TemporaryDirectory(dir=destination.parent)))
+            film = stack.enter_context(VideoClip(frame_at, duration=duration))
+            sounds = []
+            for cue in plan.cues:
+                source = stack.enter_context(AudioFileClip(str(cue.source), fps=48000))
+                length = cue.frames / plan.fps
+                if length > source.duration:
+                    raise ValueError(f"Animatic cue is longer than its source: {cue.source.name}")
+                sounds.append(source.subclipped(0, length).with_start(cue.start_frame / plan.fps))
+            if sounds:
+                film = film.with_audio(CompositeAudioClip(sounds).with_duration(seconds))
+            rendered = scratch / destination.name
+            film.write_videofile(
+                str(rendered), fps=plan.fps, codec="libx264", audio_codec="aac",
+                audio_fps=48000, temp_audiofile=str(scratch / "scratch-audio.m4a"),
+                ffmpeg_params=["-pix_fmt", "yuv420p"], logger=None,
+            )
+            rendered.replace(destination)
+        return RenderResult(plan, destination)
 
     @staticmethod
     def _transition_effects(transition: Transition, duration: float, vfx):

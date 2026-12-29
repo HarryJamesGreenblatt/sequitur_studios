@@ -83,6 +83,7 @@ class ProductionWorkspace:
             "plan": "scripts/deliver_plan.py",
             "audition": "scripts/audition.py",
             "assemble": "scripts/produce.py",
+            "animatic": "scripts/render_animatic.py",
             "key-art": ".github/skills/keyartist/compose_key_art.py",
             "report": ".github/skills/assistant_director/report_to_board.py",
         }
@@ -110,6 +111,8 @@ class ProductionWorkspace:
             args += ["--state", str(self.root / "state" / "cast.json")]
         if action == "key-art" and "--out" not in supplied:
             args += ["--out", str(self.scratch / "key_art.png")]
+        if action == "animatic":
+            return [sys.executable, str(engine_root / scripts[action]), "--project-root", str(self.root), *args]
         selection = (
             [self.artifact_namespace] if action == "audition"
             else ["--production", self.project_name if action == "assemble" else self.artifact_namespace]

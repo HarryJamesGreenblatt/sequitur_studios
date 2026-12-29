@@ -19,7 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", default=os.environ.get("SEQUITUR_PROJECT_ROOT"))
     parser.add_argument("--print-command", action="store_true", help="Resolve identity and paths without running the arm.")
-    parser.add_argument("action", choices=("plan", "audition", "assemble", "key-art", "report"))
+    parser.add_argument("action", choices=("plan", "audition", "animatic", "assemble", "key-art", "report"))
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     if not args.project_root:

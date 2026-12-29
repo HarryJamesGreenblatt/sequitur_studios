@@ -45,7 +45,7 @@ Run shared arms from a private production home using its manifest:
 <engine-python> <engine-root>\scripts\production_workspace.py --project-root . audition --cast inputs\cast_spec.json
 ```
 
-Actions are `plan`, `audition`, `assemble`, `key-art` and `report`. They compose the
+Actions are `plan`, `audition`, `animatic`, `assemble`, `key-art` and `report`. They compose the
 existing execution arms rather than copying the crew or its film logic. Use
 `--print-command` before the action to inspect the binding without executing it.
 In a project-scoped session, `SEQUITUR_PROJECT_ROOT` supplies the selected home.
@@ -60,3 +60,31 @@ Bound board writes reject deliverables from another production. Unbound legacy
 entry points retain their explicit-project/default behavior. Production discovery
 includes only projects with the Shot work-item type, so the engine's engineering
 project is not offered as a film production.
+
+### Offline storyboard preview
+
+From the production home, run:
+
+```powershell
+<engine-python> <engine-root>\scripts\production_workspace.py --project-root . animatic --board inputs\storyboard.json
+```
+
+The JSON declares a frame rate, an even-sized canvas, an exact runtime in frames,
+ordered still panels, and optional timed scratch audio. Paths are relative to
+the production root; a cue starts at frame zero or later and plays from the
+start of its source. For example:
+
+```json
+{
+  "schemaVersion": 1, "fps": 24, "width": 1920, "height": 1080, "totalFrames": 720,
+  "panels": [
+    {"image": "inputs/panels/open.png", "frames": 624},
+    {"image": "inputs/panels/end.png", "frames": 96}
+  ],
+  "cues": [{"source": "inputs/audio/cue.wav", "startFrame": 624, "frames": 72}]
+}
+```
+
+This writes `.local\scratch\animatic.mp4` unless `--out` selects another
+project-local path. It does not spend a cloud render call, submit the artifact,
+or record a Producer verdict.
