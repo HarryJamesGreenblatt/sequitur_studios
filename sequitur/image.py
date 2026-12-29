@@ -48,17 +48,11 @@ class ImageStudio:
             return
 
         # Imported lazily so --dry-run and the video path need no Azure deps.
-        from openai import AzureOpenAI
+        from openai import AzureOpenAI, OpenAI
 
         self.config = config or get_azure_image_config()
-
-        if self.config.api_key:
-            self.client = AzureOpenAI(
-                azure_endpoint=self.config.endpoint,
-                api_key=self.config.api_key,
-                api_version=self.config.api_version,
-            )
-        else:
+        token_provider = None
+        if not self.config.api_key:
             from azure.identity import (
                 DefaultAzureCredential,
                 get_bearer_token_provider,
@@ -68,8 +62,17 @@ class ImageStudio:
                 DefaultAzureCredential(),
                 "https://cognitiveservices.azure.com/.default",
             )
+
+        if self.config.api_version == "v1":
+            self.client = OpenAI(
+                base_url=f"{self.config.endpoint.rstrip('/')}/openai/v1/",
+                api_key=self.config.api_key or token_provider,
+                default_query={"api-version": "preview"},
+            )
+        else:
             self.client = AzureOpenAI(
                 azure_endpoint=self.config.endpoint,
+                api_key=self.config.api_key,
                 azure_ad_token_provider=token_provider,
                 api_version=self.config.api_version,
             )

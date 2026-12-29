@@ -79,6 +79,81 @@ def test_unknown_medium_raises() -> None:
         _FACTORIES[empty] = saved
 
 
+def test_image_studio_sends_generation_and_reference_edits_to_azure_v1() -> None:
+    import base64
+    import tempfile
+    from unittest.mock import patch
+
+    from openai import OpenAI
+
+    from sequitur.config import AzureImageConfig
+
+    try:
+        import httpx2 as httpx
+    except ImportError:
+        import httpx
+
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={
+            "created": 1, "data": [{"b64_json": base64.b64encode(b"output").decode("ascii")}],
+        })
+
+    config = AzureImageConfig("https://studio.example.com/", "studio-sunburst", "v1", "test-key")
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http_client:
+        with patch("openai.OpenAI", side_effect=lambda **kw: OpenAI(http_client=http_client, **kw)):
+            studio = ImageStudio(config)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            reference = root / "cast.png"
+            reference.write_bytes(b"reference-image")
+            for name, refs in (("plain", None), ("conditioned", [reference])):
+                result = studio.render("A clay figure", references=refs, out_path=root / f"{name}.png")
+                assert result.ref.read_bytes() == b"output"
+
+    assert [r.url.path for r in requests] == ["/openai/v1/images/generations", "/openai/v1/images/edits"]
+    assert all(r.url.params["api-version"] == "preview" for r in requests)
+    assert all(r.url.host == "studio.example.com" for r in requests)
+    assert b"studio-sunburst" in requests[0].content
+    assert b"studio-sunburst" in requests[1].content
+    assert b"reference-image" in requests[1].content
+
+
+def test_image_studio_keeps_explicit_versioned_azure_configuration() -> None:
+    from unittest.mock import patch
+
+    from sequitur.config import AzureImageConfig
+
+    config = AzureImageConfig("https://studio.example.com/", "studio-image", "2025-04-01-preview", "test-key")
+    with patch("openai.AzureOpenAI") as factory:
+        studio = ImageStudio(config)
+    factory.assert_called_once_with(
+        azure_endpoint=config.endpoint, api_key=config.api_key, azure_ad_token_provider=None,
+        api_version=config.api_version,
+    )
+    assert studio.client is factory.return_value
+
+
+def test_image_entra_auth_does_not_read_the_legacy_image_key() -> None:
+    import os
+    from unittest.mock import patch
+
+    from sequitur.config import get_azure_image_config
+
+    settings = {
+        "AZURE_OPENAI_IMAGE_ENDPOINT": "https://studio.example.com",
+        "AZURE_OPENAI_IMAGE_AUTH": "entra",
+    }
+    with patch.dict(os.environ, settings, clear=True), patch("sequitur.config._get_secret") as secret:
+        assert get_azure_image_config().api_key is None
+        secret.assert_not_called()
+        os.environ["AZURE_OPENAI_IMAGE_AUTH"] = "key"
+        assert get_azure_image_config().api_key == secret.return_value
+        secret.assert_called_once_with("azure-openai-image-key")
+
+
 def test_image_studio_conditions_a_still_on_reference_images() -> None:
     # References route to the gpt-image EDITS endpoint (the casting-consistency lock,
     # storyline 0055); without them the render takes the plain generation path. An

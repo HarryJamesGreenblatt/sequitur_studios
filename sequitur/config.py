@@ -84,9 +84,9 @@ class AzureImageConfig:
 def get_azure_image_config() -> AzureImageConfig:
     """Return Azure Foundry image settings, or fail loudly.
 
-    Only the endpoint (non-secret) is required in ``.env``. The API key is
-    fetched from Key Vault (secret ``azure-openai-image-key``); set
-    ``AZURE_OPENAI_IMAGE_KEY`` to override it for CI or offline use.
+    ``AZURE_OPENAI_IMAGE_AUTH=entra`` uses the signed-in identity without reading
+    the key previously shared with Speech. The default ``key`` mode still
+    accepts an explicit key or the configured Key Vault secret.
     """
     endpoint = os.environ.get("AZURE_OPENAI_IMAGE_ENDPOINT")
     if not endpoint:
@@ -95,15 +95,18 @@ def get_azure_image_config() -> AzureImageConfig:
             ".env to your Foundry account endpoint (e.g. "
             "https://<account>.openai.azure.com/)."
         )
-    api_key = os.environ.get("AZURE_OPENAI_IMAGE_KEY")
-    if not api_key:
-        api_key = _get_secret(
+    auth = os.environ.get("AZURE_OPENAI_IMAGE_AUTH", "key").strip().lower()
+    if auth not in {"entra", "key"}:
+        raise ValueError("AZURE_OPENAI_IMAGE_AUTH must be 'entra' or 'key'.")
+    api_key = None
+    if auth == "key":
+        api_key = os.environ.get("AZURE_OPENAI_IMAGE_KEY") or _get_secret(
             os.environ.get("AZURE_IMAGE_KEY_SECRET", "azure-openai-image-key")
         )
     return AzureImageConfig(
         endpoint=endpoint,
-        deployment=os.environ.get("AZURE_OPENAI_IMAGE_DEPLOYMENT", "gpt-image-1"),
-        api_version=os.environ.get("AZURE_OPENAI_API_VERSION", "2025-04-01-preview"),
+        deployment=os.environ.get("AZURE_OPENAI_IMAGE_DEPLOYMENT", "gpt-image-2.6-sunburst"),
+        api_version=os.environ.get("AZURE_OPENAI_API_VERSION", "v1"),
         api_key=api_key,
     )
 
@@ -117,10 +120,8 @@ DEFAULT_SPEECH_VOICE = "en-US-AvaMultilingualNeural"
 class AzureSpeechConfig:
     """Settings for the Azure AI Speech backend (text-to-speech).
 
-    Speech rides the *same* AIServices account as the image backend
-    — no new resource, no deployment for standard/HD
-    neural voices. ``key`` is that account's key (reused from Key Vault); when it
-    is ``None`` the renderer authenticates with Entra ID, which needs the account's
+    Speech does not need a model deployment for standard or HD neural voices.
+    When the Speech key is ``None``, the renderer uses Entra ID, which needs the account's
     ARM ``resource_id`` for the Speech SDK's ``aad#…`` token form.
     """
 
@@ -131,12 +132,11 @@ class AzureSpeechConfig:
 
 
 def get_azure_speech_config() -> AzureSpeechConfig:
-    """Return Azure Speech settings, reusing the shared AIServices account.
+    """Return Azure Speech settings independently of the current image endpoint.
 
-    Only the non-secret region (default ``eastus2``) is needed in ``.env``. The
-    key is the shared account key fetched from Key Vault (secret
-    ``azure-openai-image-key`` — the *same* account hosts Speech and gpt-image);
-    set ``AZURE_SPEECH_KEY`` to override for CI or offline use. With no key, set
+    Only the non-secret region (default ``eastus2``) is needed in ``.env``.
+    Speech still uses the original Key Vault secret unless ``AZURE_SPEECH_KEY``
+    is set. With no key, set
     ``AZURE_SPEECH_RESOURCE_ID`` to authenticate via Entra ID.
     """
     key = os.environ.get("AZURE_SPEECH_KEY")

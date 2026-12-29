@@ -210,7 +210,7 @@ is represented, driven, and stored. Decided in
   *deliverable's medium*, not the studio:
   - [`Studio`](../sequitur/studio.py) → **video** (Gemini Omni Flash).
   - [`ImageStudio`](../sequitur/image.py) → **still image** (Azure Foundry
-    `gpt-image-1`) — the first non-Google backend; a Production-Designer deliverable
+    `gpt-image`) — the first non-Google backend; a Production-Designer deliverable
     and, more usefully, a **reference keyframe** a shot can be conditioned on.
   Both share one `Shot` and a `render() → (result, path)` contract;
   [`build_image_prompt`](../sequitur/prompt.py) is [`build_prompt`](../sequitur/prompt.py)

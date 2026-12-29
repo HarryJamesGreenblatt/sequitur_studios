@@ -18,7 +18,7 @@ The studio has two halves, both taking shape:
   the agent crew executes.
 - **A grammar that renders anywhere.** One model-agnostic grammar drives **three
   swappable backends**: **video** (Gemini Omni Flash), **still image** (Azure Foundry
-  `gpt-image-1` — the Production Designer's look-dev deliverable), and **voice**
+  `gpt-image` — the Production Designer's look-dev deliverable), and **voice**
   (Azure AI Speech text-to-speech).
 
 Today the studio composes across **all three phases in code** — a *plan* (Screenwriter ·
@@ -254,10 +254,14 @@ work is **code**.
 
 Video is built on `gemini-omni-flash-preview` (native multimodal, conversational
 editing); Veo 3.1 remains available for scene-extension and last-frame control.
-Stills are rendered on an Azure Foundry `gpt-image-1` deployment, and voice on Azure
-AI Speech — the first non-Google backends, proving the grammar is model-agnostic and
-the renderer is a swappable seam. Backend API keys are never stored in plaintext:
-they live in Azure Key Vault and are fetched at runtime via `DefaultAzureCredential`.
+Stills use a configured Azure Foundry image deployment, and voice uses Azure AI
+Speech. For stills, deploy `gpt-image-2.6-sunburst` (or another supported image
+model) on the configured Azure account. Set `AZURE_OPENAI_IMAGE_DEPLOYMENT` to its
+actual deployment name, use the account's `openai.azure.com` endpoint, and set
+`AZURE_OPENAI_API_VERSION=v1`. With `AZURE_OPENAI_IMAGE_AUTH=entra`, the renderer
+uses the local Azure identity without reading a key. Existing key-based setups
+can keep `AZURE_OPENAI_IMAGE_AUTH=key`. Speech and Gemini still use their own
+settings; changing the image endpoint does not change those backends.
 
 ## License
 
