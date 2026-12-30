@@ -38,6 +38,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Protocol, runtime_checkable
+from uuid import UUID
 
 from .crew.colorist import Look
 from .crew.role import Brief
@@ -378,6 +379,35 @@ class AzureDevOpsProduction:
             raise ValueError("The deliverable belongs to another production workspace.")
 
     # -- board queries -----------------------------------------------------
+
+    def read_production_item(self, item_id: int, *, work_item_type: str) -> dict:
+        """Read a work item and its relations without accepting a foreign project."""
+        if not self.config.project_id:
+            raise ValueError("A bound production workspace is required.")
+        item = self._request("GET", self._project_url(f"wit/workitems/{item_id}?$expand=relations&api-version=7.1"))
+        fields = item.get("fields", {})
+        if (
+            item.get("id") != item_id or fields.get("System.TeamProject") != self.config.project
+            or fields.get("System.WorkItemType") != work_item_type
+        ):
+            raise ValueError(f"Work item #{item_id} is not a {work_item_type} in this production.")
+        return item
+
+    def read_reference_attachment(self, attachment_id: UUID) -> bytes:
+        """Read the exact attachment, without forwarding the ADO token on redirects."""
+        if not self.config.project_id:
+            raise ValueError("A bound production workspace is required.")
+        req = urllib.request.Request(
+            self._project_url(f"wit/attachments/{attachment_id}?download=true&api-version=7.1"),
+            headers={"Accept": "application/octet-stream"},
+        )
+        req.add_unredirected_header("Authorization", f"Bearer {self._token()}")
+        limit = 16 * 1024 * 1024
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = resp.read(limit + 1)
+        if not data or len(data) > limit:
+            raise ValueError("Reference attachments must contain between 1 byte and 16 MiB.")
+        return data
 
     def _shot_ids(self) -> list[int]:
         """Every Shot work item in the project, in id order (the positional key)."""

@@ -45,7 +45,7 @@ Run shared arms from a private production home using its manifest:
 <engine-python> <engine-root>\scripts\production_workspace.py --project-root . audition --cast inputs\cast_spec.json
 ```
 
-Actions are `plan`, `audition`, `animatic`, `assemble`, `key-art` and `report`. They compose the
+Actions are `plan`, `audition`, `animatic`, `shoot`, `assemble`, `key-art` and `report`. They compose the
 existing execution arms rather than copying the crew or its film logic. Use
 `--print-command` before the action to inspect the binding without executing it.
 In a project-scoped session, `SEQUITUR_PROJECT_ROOT` supplies the selected home.
@@ -88,3 +88,26 @@ start of its source. For example:
 This writes `.local\scratch\animatic.mp4` unless `--out` selects another
 project-local path. It does not spend a cloud render call, submit the artifact,
 or record a Producer verdict.
+
+### Shoot with approved board references
+
+```powershell
+<engine-python> <engine-root>\scripts\production_workspace.py --project-root . shoot --spec inputs\shot.json
+```
+
+Default execution checks the bound board and approved media bytes without
+calling Omni. The project-owned JSON uses `schemaVersion: 1`, the manifest's
+`projectId`, a board `shotId`, a `prompt`, and a `references` array. Each
+reference supplies `kind`, `subject`, `reviewId` (a Deliverable), and
+`attachmentId` (the reviewed media's GUID). Use `character`, `prop`, `set`, or
+`style` for PNG, JPEG, or WebP images and `motion` for an MP4 of up to three
+seconds. A new shot can combine up to six stills and three motion clips. Omni
+ignores reference audio; motion clips guide a new generation rather than
+upscaling the input clip.
+Only the exact attachment on a `Done` Deliverable tagged `look-reference` and
+`approved-attachment-<attachmentId>` is usable. Animatic approval is not a
+look-reference verdict.
+
+Use `--execute` only on Producer greenlight recorded as `shoot-approved` on the
+Shot. The arm reads the board but does not write verdicts. It saves an MP4 in
+project scratch; persistence and reporting are separate steps.

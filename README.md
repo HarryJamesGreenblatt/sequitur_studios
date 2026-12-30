@@ -252,7 +252,7 @@ work is **code**.
 
 ## Model note
 
-Video is built on `gemini-omni-flash-preview` (native multimodal, conversational
+Video is built on `gemini-omni-1.2-flash` (native multimodal, conversational
 editing); Veo 3.1 remains available for scene-extension and last-frame control.
 Stills use a configured Azure Foundry image deployment, and voice uses Azure AI
 Speech. For stills, deploy `gpt-image-2.6-sunburst` (or another supported image

@@ -84,6 +84,7 @@ class ProductionWorkspace:
             "audition": "scripts/audition.py",
             "assemble": "scripts/produce.py",
             "animatic": "scripts/render_animatic.py",
+            "shoot": "scripts/shoot.py",
             "key-art": ".github/skills/keyartist/compose_key_art.py",
             "report": ".github/skills/assistant_director/report_to_board.py",
         }
@@ -92,7 +93,7 @@ class ProductionWorkspace:
         args = list(arguments)
         if any(arg.split("=", 1)[0] in {"--production", "--project-root", "--list-productions"} for arg in args):
             raise ValueError("The workspace manifest owns the production selection.")
-        path_options = {"--state", "--cast", "--cast-state", "--treatment", "--board", "--local", "--out"}
+        path_options = {"--state", "--cast", "--cast-state", "--treatment", "--board", "--local", "--out", "--spec"}
         supplied = set()
         index = 0
         while index < len(args):
@@ -111,7 +112,7 @@ class ProductionWorkspace:
             args += ["--state", str(self.root / "state" / "cast.json")]
         if action == "key-art" and "--out" not in supplied:
             args += ["--out", str(self.scratch / "key_art.png")]
-        if action == "animatic":
+        if action in {"animatic", "shoot"}:
             return [sys.executable, str(engine_root / scripts[action]), "--project-root", str(self.root), *args]
         selection = (
             [self.artifact_namespace] if action == "audition"

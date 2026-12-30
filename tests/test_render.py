@@ -79,6 +79,64 @@ def test_unknown_medium_raises() -> None:
         _FACTORIES[empty] = saved
 
 
+def test_video_studio_conditions_distinct_shots_with_their_named_images() -> None:
+    import base64
+    import tempfile
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    from PIL import Image
+    from sequitur.conditioning import ReferenceKind, ShotReference
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        portrait, prop, setting = (root / name for name in ("portrait.png", "prop.png", "set.png"))
+        for path, colour in [(portrait, "blue"), (prop, "red"), (setting, "green")]:
+            Image.new("RGB", (4, 4), colour).save(path)
+        chosen = [
+            ShotReference(ReferenceKind.CHARACTER, "Morgan", portrait),
+            ShotReference(ReferenceKind.PROP, "toolbox", prop),
+            ShotReference(ReferenceKind.SET, "workshop", setting),
+        ]
+        client = Mock()
+        client.interactions.create.return_value = SimpleNamespace(
+            output_video=SimpleNamespace(data=base64.b64encode(b"fake MP4"), uri=None),
+        )
+        with patch("sequitur.studio.get_api_key"), patch("sequitur.studio.genai.Client", return_value=client):
+            studio = Studio()
+        for index, scene in enumerate(("The toolbox opens.", "Morgan reacts.")):
+            studio.render(scene, references=chosen, out_path=root / f"shot-{index}.mp4")
+            parts = client.interactions.create.call_args.kwargs["input"]
+            assert parts[0] == {"type": "text", "text": scene}
+            assert len(parts) == 7
+            for pos, ref in enumerate(chosen):
+                assert ref.subject in parts[2 * pos + 1]["text"]
+                assert ref.kind.value in parts[2 * pos + 1]["text"]
+                image = parts[2 * pos + 2]
+                assert image["type"] == "image" and image["mime_type"] == "image/png"
+                assert base64.b64decode(image["data"]) == ref.source.read_bytes()
+        studio.render("Text-only compatibility", out_path=root / "plain.mp4")
+        assert client.interactions.create.call_args.kwargs["input"] == "Text-only compatibility"
+
+
+def test_video_studio_refuses_to_drop_overbudget_references() -> None:
+    from unittest.mock import Mock, patch
+
+    from sequitur.conditioning import ReferenceKind, ShotReference
+
+    refs = [ShotReference(ReferenceKind.CHARACTER, str(i), Path("missing.png")) for i in range(5)]
+    client = Mock()
+    with patch("sequitur.studio.get_api_key"), patch("sequitur.studio.genai.Client", return_value=client):
+        studio = Studio()
+    try:
+        studio.render("Too many references", references=refs)
+    except ValueError as exc:
+        assert "reference budget" in str(exc)
+    else:
+        raise AssertionError("Overbudget request was not rejected")
+    client.interactions.create.assert_not_called()
+
+
 def test_image_studio_sends_generation_and_reference_edits_to_azure_v1() -> None:
     import base64
     import tempfile
